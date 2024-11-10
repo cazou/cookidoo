@@ -1,0 +1,45 @@
+[package]
+name = "Cookidoo"
+version = "0.1.0"
+authors = ["Detlev Casanova <dc@detlev.ca>"]
+edition = "2021"
+license = "GPLv2+"
+
+[dependencies]
+esp-backtrace = { version = "0.15.0", features = [
+    "esp32",
+    "exception-handler",
+    "panic-handler",
+    "println",
+] }
+# Add unstable feature for Uart::ReadyRead trait
+esp-hal = { version = "0.23.1", features = [ "esp32", "unstable" ] }
+esp-println = { version = "0.13.0", features = ["esp32", "log"] }
+log = { version = "0.4.25" }
+esp-alloc = { version = "0.6.0" }
+embedded-storage = { version = "0.3.1" }
+esp-storage = { version = "0.4.0", features = [ "esp32" ] }
+embedded-hal-bus = "0.2.0"
+mipidsi = "0.9.0"
+embedded-graphics = "0.8.0"
+eg-seven-segment = "0.2.0"
+nb = "1.1.0"
+u8g2-fonts = "0.5.1"
+pn532 = "0.5.0"
+fugit = "0.3.7"
+loadcell = { path = "../hx711"}
+embedded-io = "0.6.1"
+
+[profile.dev]
+# Rust debug is too slow.
+# For debug builds always builds with some optimization
+opt-level = 2
+
+[profile.release]
+codegen-units = 1 # LLVM can perform better optimizations using a single thread
+debug = 2
+debug-assertions = false
+incremental = false
+lto = 'fat'
+opt-level = 2
+overflow-checks = false

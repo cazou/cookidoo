@@ -1,7 +1,6 @@
 use esp_hal::{
     analog::adc::{Adc, AdcChannel, AdcPin, RegisterAccess}, gpio::GpioPin
 };
-use esp_println::println;
 
 pub struct Battery<'a, ADC, const GPIONUM: u8> {
     adc: Adc<'a, ADC>,

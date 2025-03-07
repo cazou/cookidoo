@@ -6,6 +6,7 @@ version = 4
 name = "Cookidoo"
 version = "0.1.0"
 dependencies = [
+ "critical-section",
  "eg-seven-segment",
  "embedded-graphics",
  "embedded-hal-bus",

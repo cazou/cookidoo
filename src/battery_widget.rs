@@ -71,21 +71,23 @@ where
         }
     }
 
-    pub fn update(&mut self) {
+    pub fn update(&mut self) -> u8 {
         let new_level = self.battery.current_level();
         self.level_delta = new_level as i8 - self.level as i8;
-        if self.level_delta != 0 {
+        /*if self.level_delta != 0 {
             println!(
                 "level: {:03}, new_level: {new_level:03}, delta: {:03}",
                 self.level, self.level_delta
             );
-        }
+        }*/
 
         let new_state = self.battery.state();
         self.redraw = new_state != self.state;
 
         self.level = new_level;
         self.state = new_state;
+
+        new_level
     }
 }
 

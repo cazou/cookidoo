@@ -19,16 +19,26 @@ Here are the main components:
 |------------------|--------|-----------|-----------------------|--------------------------------|
 | Device           | Driver | Interface | PINs                  | Comments                       |
 |------------------|--------|-----------|-----------------------|--------------------------------|
-| LCD              | SPI    | SPI       | 16, 17, 18, 19, 20    | All outputs                    |
+| LCD              | SPI    | SPI       | 22, 23, 18, 19, 21    | All outputs                    |
 | NFC              | pn532  | HSU       | 33, 34                | TX: 33, RX: 34                 |
 | Load sensor      | hx711  | serial    | 32, 35                | SCK: 32 , DT: 35               |
-| 6 buttons        | GPIO   | GPIO      | 4, 13, 14, 16, 17, 18 | 14 is used as power on button  |
+| 6 buttons        | GPIO   | GPIO      | 4, 13, 14, 16, 17, 25 | 4 is used as power on button   |
 | Battery level    | ADC    | ADC       | 36                    | Input only                     |
 | Battery charging | GPIO   | GPIO      | 39                    | Input only                     |
 | USB-C Debug      | N/A    | JTAG      | 0, 1, 2, 3, 12, 15    | 0, 2, 12, 15 usable. UART: 1,3 |
 |------------------|--------|-----------|-----------------------|--------------------------------|
 
+TODO: Each device (LCD/NFC/Load sensor) should have an extra pin to drive power
+
 ## SPI
+
+brown: reset -> 23
+blue: dc -> 22
+yellow: cs -> 21
+orange: clk -> 18
+green: data in -> 19
+white: gnd -> gnd
+purple: vcc -> 3v3
 
 The LCD screen will be interfaced with SPI
 
@@ -53,3 +63,10 @@ A good idea would be to simulate the behavior. Another good solution would be a 
  - 3D designs
  - Test NFC on metal dishes
  - re-test NFC on SPI
+
+## Components
+Load sensor: https://www.mouser.ca/ProductDetail/485-4541
+Regulator: https://www.mouser.ca/ProductDetail/584-LT1303CN8-5%23PBF
+Capas: ?
+Resistors: ?
+Diodes: ?

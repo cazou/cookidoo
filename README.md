@@ -8,11 +8,10 @@ Here are the main components:
  - Display: Color LED 320x240 pixels, SPI interface with ILI9341 protocol
  - Containers identification: NFC Reader PN532. Only SPI interface. I2C will not work with ESP32 because of unsupported clock stretching
  - Power: 3.7V battery with USB-C connector.
-   - USB-C will also be used for serial acess to the ESP32 (debug + flashing)
+   - USB-C will also be used for serial access to the ESP32 (debug + flashing)
    - 4056 chip is used for charging the battery and providing uninterrupted power to the whole board.
-   - a DC-DC step-up converter is also necessary to bring the 4056 unstable output to 5V stable.
  - WiFi will be used to configure the recipes: Get a battery that can support that
- - Maybe an RTC module will also be used, should have its own battery
+ - Maybe an RTC module will also be used, should have its own battery(?)
 
 ## PIN usage
 

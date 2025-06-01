@@ -30,6 +30,13 @@ fugit = "0.3.7"
 loadcell = { path = "../hx711"}
 embedded-io = "0.6.1"
 critical-section = "1.2.0"
+#alloc = "1.87.0"
+# Embassy crates
+esp-hal-embassy = { version = "0.6.0", features = [ "esp32" ]}
+embassy-executor = "0.7.0"
+embassy-time = "0.4.0"
+embassy-sync = "0.6.2"
+
 
 [profile.dev]
 # Rust debug is too slow.

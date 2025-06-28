@@ -9,31 +9,11 @@ mod battery_widget;
 extern crate alloc;
 
 use alloc::{format, string::ToString};
-use embedded_hal_bus::spi::ExclusiveDevice;
 use esp_backtrace as _;
-use esp_hal::{
-    analog::adc::{Adc, AdcConfig, Attenuation}, delay::Delay, gpio::{Event, Input, InputPin, Io, Level, Output, OutputPin, Pull}, handler, interrupt::{clear, InterruptConfigurable, InterruptHandler, Priority}, peripheral::Peripheral, spi::master::{Config, Spi}, time::{now, RateExtU32}, timer::timg::TimerGroup
-};
-
-use embedded_graphics::{
-    mono_font::{ascii::FONT_10X20, MonoTextStyle},
-    pixelcolor::Rgb565,
-    prelude::*,
-    primitives::{PrimitiveStyle, Rectangle, StyledDrawable},
-    text::Text,
-};
 
 use esp_println::println;
 use fugit::{Duration, Instant};
 use loadcell::{hx711, LoadCell};
-
-use mipidsi::{
-    interface::SpiInterface,
-    models::ILI9341Rgb565,
-    options::{Orientation, Rotation},
-    Builder,
-};
-
 use core::{cell::RefCell, mem::MaybeUninit};
 
 use eg_seven_segment::SevenSegmentStyleBuilder;

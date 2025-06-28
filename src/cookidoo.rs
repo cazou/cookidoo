@@ -1,30 +1,24 @@
-use crate::hid::{ButtonId, Interactable, HID};
+extern crate alloc;
 
-use embassy_time::{Duration, WithTimeout};
+use crate::hid::{ButtonId, Interactable, HID};
+use crate::scale::Scale;
+use crate::screen::Screen;
+
+use embassy_sync::signal::Signal;
 use esp_hal::{
-    //    analog::adc::{Adc, AdcConfig, Attenuation},
-    //    delay::Delay,
     gpio::{Event, Input, InputPin, Io, Level, Output, OutputPin, Pull},
-    handler,
     interrupt::{clear, InterruptConfigurable, InterruptHandler, Priority},
-    peripheral::Peripheral,
-    //    spi::master::{Config, Spi},
-    //    time::{now, RateExtU32},
-    //    timer::timg::TimerGroup
 };
 
 use core::{cell::RefCell, mem::MaybeUninit};
-use critical_section::Mutex;
 use embassy_executor::Spawner;
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex,
     channel::{Channel, Receiver, Sender},
 };
 use esp_println::println;
+use esp_hal::timer::timg::TimerGroup;
 
-extern crate alloc;
-
-use alloc::rc::Rc;
 use alloc::sync::Arc;
 
 fn init_heap() {
@@ -40,18 +34,17 @@ fn init_heap() {
     }
 }
 
-static CHANNEL: Channel<CriticalSectionRawMutex, CookidooEvent, 16> = Channel::new();
+static CHANNEL: Signal<CriticalSectionRawMutex, CookidooEvent> = Signal::new();
 
-enum CookidooEvent {
-    //  ButtonPressed(u8),
-    //  ButtonReleased(u8),
-    WeightUpdated(usize),
+#[derive(Debug)]
+pub enum CookidooEvent {
+    WeightUpdated(isize),
 }
 
 pub struct Cookidoo {
     spawner: Spawner,
-    pm: Arc<PowerManager>,
-    //    screen: Screen,
+    screen: Screen,
+    _pm: Arc<PowerManager>,
 }
 
 impl Cookidoo {
@@ -59,6 +52,10 @@ impl Cookidoo {
         init_heap();
 
         let peripherals = esp_hal::init(esp_hal::Config::default());
+
+        let timg0 = TimerGroup::new(peripherals.TIMG0);
+        esp_hal_embassy::init(timg0.timer0);
+
         let mut io = Io::new(peripherals.IO_MUX);
         let button = peripherals.GPIO4;
         let power_btn = Input::new(button, Pull::Down);
@@ -68,24 +65,38 @@ impl Cookidoo {
         let pm = Arc::new(PowerManager { test: 0 });
         HID::add_interaction(ButtonId::Center, pm.clone()).await;
 
-        HID::start(&spawner, &mut io).await;
+        //HID::start(&spawner, &mut io).await;
+        
+        let sck = Output::new(peripherals.GPIO32, Level::Low);
+        let dt = Input::new(peripherals.GPIO35, Pull::Up);
+        Scale::init(sck, dt, &CHANNEL).await;
+        Scale::start(&spawner).await;
 
-        Cookidoo { spawner, pm }
+        let screen = Screen::new(
+            Output::new(peripherals.GPIO22, Level::Low),
+            Output::new(peripherals.GPIO23, Level::Low),
+            Output::new(peripherals.GPIO21, Level::Low),
+            Output::new(peripherals.GPIO18, Level::Low),
+            Output::new(peripherals.GPIO19, Level::Low),
+            peripherals.SPI2);
+
+        Cookidoo { spawner, _pm: pm, screen }
     }
 
     pub async fn run(&mut self) -> ! {
         // Start all tasks
         loop {
-            match CHANNEL.receive().await {
-                //CookidooEvent::ButtonPressed(id) => self.hid.pressed(id),
-                //CookidooEvent::ButtonReleased(id) => self.hid.released(id),
+            match CHANNEL.wait().await {
+                // TODO: This should send the event to all listeners for that event
                 CookidooEvent::WeightUpdated(weight) => self.update_weight(weight),
             }
         }
     }
 
-    fn update_weight(&mut self, weight: usize) {
+    fn update_weight(&mut self, weight: isize) {
         // Update widget
+        //println!("Current weight: {weight}");
+        self.screen.show_weight(weight);
     }
 }
 
@@ -94,10 +105,10 @@ struct PowerManager {
 }
 
 impl Interactable for PowerManager {
-    fn pressed(&self, id: ButtonId) {
+    fn pressed(&self, _id: ButtonId) {
         println!("Start powering down timeout...");
     }
-    fn released(&self, id: ButtonId) {
+    fn released(&self, _id: ButtonId) {
         println!("Stop powering down timer...")
     }
 }

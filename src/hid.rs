@@ -13,6 +13,7 @@ extern crate alloc;
 use alloc::sync::Arc;
 
 const BUTTON_COUNT: usize = 7;
+// TODO: Move buttons array in the HID_INSTANCE
 static BUTTONS: Mutex<CriticalSectionRawMutex, RefCell<[Option<PushButton>; BUTTON_COUNT]>> =
     Mutex::new(RefCell::new([None, None, None, None, None, None, None]));
 
@@ -28,6 +29,7 @@ static HID_INSTANCE: Mutex<CriticalSectionRawMutex, HID> = Mutex::new(HID {
     ],
 });
 
+//TODO: Move channel in the HID_INSTANCE
 static CHANNEL: Channel<CriticalSectionRawMutex, HIDEvent, 16> = Channel::new();
 
 pub enum HIDEvent {
@@ -51,6 +53,8 @@ pub trait Interactable {
     fn released(&self, id: ButtonId);
 }
 
+// FIXME: Check if we could get rid of the interrupt and just add an embassy task per button that
+// calls pin.wait_for_any_edge()
 #[handler(priority=Priority::Priority1)]
 fn handler() {
     let mut buttons = BUTTONS.try_lock().unwrap();
@@ -132,7 +136,6 @@ impl HID {
                 break;
             }
         }
-        //        self.mappings[id as usize].1.replace(action);
     }
 
     pub fn pressed(&self, id: ButtonId) {

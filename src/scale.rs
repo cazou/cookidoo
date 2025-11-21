@@ -1,30 +1,33 @@
-use loadcell::{hx711, LoadCell};
-use esp_hal::{delay::Delay, gpio::{Input, Output}};
+use crate::{
+    cookidoo::{Cookidoo, CookidooEvent},
+    hid::Interactable,
+};
 use embassy_executor::Spawner;
-use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, mutex::Mutex, signal::Signal};
-use crate::cookidoo::CookidooEvent;
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, mutex::Mutex, signal::Signal};
 use embassy_time::{Duration, Timer};
+use esp_hal::{
+    delay::Delay,
+    gpio::{Input, Output},
+};
+use loadcell::{hx711, LoadCell};
 
-use esp_println::println;
+static SCALE_INSTANCE: Mutex<CriticalSectionRawMutex, Option<ScaleParams>> = Mutex::new(None);
+static TARE_SIGNAL: Signal<CriticalSectionRawMutex, bool> = Signal::new();
 
-static SCALE_INSTANCE: Mutex<CriticalSectionRawMutex, Option<Scale>> = Mutex::new(None);
-
-pub struct Scale {
+struct ScaleParams {
     sensor: hx711::HX711<Output<'static>, Input<'static>, Delay>,
     running: bool,
     last_weight: Option<isize>,
-    channel: &'static Signal<CriticalSectionRawMutex, CookidooEvent>,
-    // TODO: Revisit inners later so that a nice Scale object can be returned
+    cancel_tare: bool,
 }
 
+pub struct Scale;
+
 impl Scale {
-    //pub async fn map_button(id: ButtonId, hw: Input<'static>) -> Result<(), usize> {
-    pub async fn init(mut sck: Output<'static>, dt: Input<'static>, channel: &'static Signal<CriticalSectionRawMutex, CookidooEvent>) {
+    pub async fn init(mut sck: Output<'static>, dt: Input<'static>) -> Scale {
         /*
          * Initialize load sensor.
          */
-        //let sck = Output::new(peripherals.GPIO32, Level::Low);
-        //let dt = Input::new(peripherals.GPIO35, Pull::Up);
         sck.set_low();
         let delay = Delay::new();
         let mut sensor = hx711::HX711::new(sck, dt, delay);
@@ -33,29 +36,61 @@ impl Scale {
         sensor.tare(16);
 
         // 178/42350 -> Approximative
-        sensor.set_scale(178f32/42350f32); // Could be configured
+        sensor.set_scale(178f32 / 42350f32); // Could be configured
 
-        SCALE_INSTANCE.lock().await.replace(Scale {
+        SCALE_INSTANCE.lock().await.replace(ScaleParams {
             sensor,
             last_weight: None,
-            channel,
             running: false,
+            cancel_tare: false,
         });
+
+        Scale
     }
 
-    pub async fn start(spawner: &Spawner) {
+    // TODO: Return a status
+    pub async fn start(&self, spawner: &Spawner) {
         if let Some(scale) = SCALE_INSTANCE.lock().await.as_mut() {
             scale.running = true;
             if spawner.spawn(poll_weight_updates()).is_err() {
                 scale.running = false;
+                return;
+            }
+            if spawner.spawn(tare_task()).is_err() {
+                scale.running = false;
+                return;
             }
         }
     }
 
-    pub async fn stop() {
-        if let Some(scale) = SCALE_INSTANCE.lock().await.as_mut() {
-            scale.running = false;
+    /*
+        pub async fn stop(&self) {
+            if let Some(scale) = SCALE_INSTANCE.lock().await.as_mut() {
+                scale.running = false;
+            }
         }
+    */
+    pub async fn start_tare(&self) {
+        if let Some(scale) = SCALE_INSTANCE.lock().await.as_mut() {
+            scale.cancel_tare = false;
+            TARE_SIGNAL.signal(true);
+        }
+    }
+
+    pub async fn cancel_tare(&self) {
+        if let Some(scale) = SCALE_INSTANCE.lock().await.as_mut() {
+            scale.cancel_tare = true;
+        }
+    }
+}
+
+impl Interactable for Scale {
+    fn pressed(&self, _id: crate::hid::ButtonId) {
+        embassy_futures::block_on(self.start_tare());
+    }
+
+    fn released(&self, _id: crate::hid::ButtonId) {
+        embassy_futures::block_on(self.cancel_tare());
     }
 }
 
@@ -73,7 +108,7 @@ async fn poll_weight_updates() {
             if let Ok(val) = scale.sensor.read_scaled() {
                 let weight = val as isize;
                 if scale.last_weight.is_none() || scale.last_weight.unwrap() != weight {
-                    scale.channel.signal(CookidooEvent::WeightUpdated(weight));
+                    Cookidoo::signal(CookidooEvent::WeightUpdated(weight)).await;
                 }
 
                 scale.last_weight.replace(weight);
@@ -81,5 +116,21 @@ async fn poll_weight_updates() {
         }
 
         Timer::after(Duration::from_millis(100)).await;
+    }
+}
+
+#[embassy_executor::task]
+async fn tare_task() {
+    while is_running().await {
+        TARE_SIGNAL.wait().await;
+
+        Timer::after(Duration::from_millis(500)).await; // simulate long press FIXME: This should
+                                                        // be done by HID
+
+        if let Some(scale) = SCALE_INSTANCE.lock().await.as_mut() {
+            if !scale.cancel_tare {
+                scale.sensor.tare(16);
+            }
+        }
     }
 }

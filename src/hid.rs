@@ -1,12 +1,8 @@
-use esp_hal::{
-    gpio::{Event, Input, Io, Level},
-    handler,
-    interrupt::{InterruptConfigurable, Priority},
-};
+use esp_hal::gpio::{Event, Input, Io, Level};
 
 use core::cell::RefCell;
 use embassy_executor::Spawner;
-use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, mutex::Mutex};
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, mutex::Mutex};
 use esp_println::println;
 
 extern crate alloc;
@@ -17,6 +13,8 @@ const BUTTON_COUNT: usize = 7;
 static BUTTONS: Mutex<CriticalSectionRawMutex, RefCell<[Option<PushButton>; BUTTON_COUNT]>> =
     Mutex::new(RefCell::new([None, None, None, None, None, None, None]));
 
+// FIXME: There should be no mappings here, the main event loop should just manage events that have
+// a ButtonId argument. Here, it will only be sent to the event loop.
 static HID_INSTANCE: Mutex<CriticalSectionRawMutex, HID> = Mutex::new(HID {
     mappings: [
         (ButtonId::TopLeft, None),
@@ -28,14 +26,6 @@ static HID_INSTANCE: Mutex<CriticalSectionRawMutex, HID> = Mutex::new(HID {
         (ButtonId::Center, None),
     ],
 });
-
-//TODO: Move channel in the HID_INSTANCE
-static CHANNEL: Channel<CriticalSectionRawMutex, HIDEvent, 16> = Channel::new();
-
-pub enum HIDEvent {
-    ButtonPressed(ButtonId),
-    ButtonReleased(ButtonId),
-}
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum ButtonId {
@@ -53,34 +43,47 @@ pub trait Interactable {
     fn released(&self, id: ButtonId);
 }
 
-// FIXME: Check if we could get rid of the interrupt and just add an embassy task per button that
-// calls pin.wait_for_any_edge()
-#[handler(priority=Priority::Priority1)]
-fn handler() {
-    let mut buttons = BUTTONS.try_lock().unwrap();
-    // TODO: Log error if this fails
+#[embassy_executor::task]
+async fn hid_button_task1(button: PushButton<'static>) {
+    hid_button_task_work(button).await
+}
 
-    for b in buttons.get_mut().iter_mut() {
-        if b.is_none() {
-            continue;
-        }
+#[embassy_executor::task]
+async fn hid_button_task2(button: PushButton<'static>) {
+    hid_button_task_work(button).await
+}
 
-        let b = b.as_mut().unwrap();
+#[embassy_executor::task]
+async fn hid_button_task3(button: PushButton<'static>) {
+    hid_button_task_work(button).await
+}
 
-        match b.update_state() {
-            Event::RisingEdge => {
-                b.pin.clear_interrupt();
-                let _ = CHANNEL.try_send(HIDEvent::ButtonPressed(b.id));
-                // TODO: Log error if this fails
-            }
-            Event::FallingEdge => {
-                b.pin.clear_interrupt();
-                let _ = CHANNEL.try_send(HIDEvent::ButtonReleased(b.id));
-                // TODO: Log error if this fails
-            }
-            _ => {
-                println!("Unmanaged event (Debounce missing ?)");
-            }
+#[embassy_executor::task]
+async fn hid_button_task4(button: PushButton<'static>) {
+    hid_button_task_work(button).await
+}
+
+#[embassy_executor::task]
+async fn hid_button_task5(button: PushButton<'static>) {
+    hid_button_task_work(button).await
+}
+
+#[embassy_executor::task]
+async fn hid_button_task6(button: PushButton<'static>) {
+    hid_button_task_work(button).await
+}
+
+#[embassy_executor::task]
+async fn hid_button_task7(button: PushButton<'static>) {
+    hid_button_task_work(button).await
+}
+
+async fn hid_button_task_work(mut button: PushButton<'static>) {
+    loop {
+        match button.next_event().await {
+            Event::RisingEdge => HID_INSTANCE.lock().await.pressed(button.id),
+            Event::FallingEdge => HID_INSTANCE.lock().await.released(button.id),
+            _ => continue,
         }
     }
 }
@@ -90,22 +93,24 @@ pub struct HID {
     mappings: [(ButtonId, Option<Arc<dyn Interactable + Send + Sync>>); BUTTON_COUNT],
 }
 
-#[embassy_executor::task]
-async fn hid_task() {
-    loop {
-        match CHANNEL.receive().await {
-            HIDEvent::ButtonPressed(id) => HID_INSTANCE.lock().await.pressed(id),
-            HIDEvent::ButtonReleased(id) => HID_INSTANCE.lock().await.released(id),
-        }
-    }
-}
-
 impl HID {
-    pub async fn start(spawner: &Spawner, io: &mut Io) {
-        // Set the interrupt handler for GPIO interrupts.
-        io.set_interrupt_handler(handler);
-
-        spawner.spawn(hid_task()).unwrap();
+    pub async fn start(spawner: &Spawner, _io: &mut Io) {
+        let buttons = BUTTONS.lock().await;
+        for (id, button) in buttons.borrow_mut().iter_mut().enumerate() {
+            let button = button.take();
+            if let Some(b) = button {
+                match id {
+                    0 => spawner.spawn(hid_button_task1(b)).unwrap(),
+                    1 => spawner.spawn(hid_button_task2(b)).unwrap(),
+                    2 => spawner.spawn(hid_button_task3(b)).unwrap(),
+                    3 => spawner.spawn(hid_button_task4(b)).unwrap(),
+                    4 => spawner.spawn(hid_button_task5(b)).unwrap(),
+                    5 => spawner.spawn(hid_button_task6(b)).unwrap(),
+                    6 => spawner.spawn(hid_button_task7(b)).unwrap(),
+                    _ => {}
+                }
+            }
+        }
     }
 
     pub async fn map_button(id: ButtonId, hw: Input<'static>) -> Result<(), usize> {
@@ -181,5 +186,11 @@ impl<'a> PushButton<'a> {
             (Level::Low, Level::High) => Event::FallingEdge,
             (Level::High, Level::Low) => Event::RisingEdge,
         }
+    }
+
+    pub async fn next_event(&mut self) -> Event {
+        self.pin.wait_for_any_edge().await;
+
+        self.update_state()
     }
 }

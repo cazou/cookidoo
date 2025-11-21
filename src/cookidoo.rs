@@ -4,22 +4,23 @@ use crate::hid::{ButtonId, Interactable, HID};
 use crate::scale::Scale;
 use crate::screen::Screen;
 
-use embassy_sync::signal::Signal;
-use esp_hal::{
-    gpio::{Event, Input, InputPin, Io, Level, Output, OutputPin, Pull},
-    interrupt::{clear, InterruptConfigurable, InterruptHandler, Priority},
-};
+use esp_hal::gpio::{Input, Io, Level, Output, Pull};
 
-use core::{cell::RefCell, mem::MaybeUninit};
+use core::mem::MaybeUninit;
 use embassy_executor::Spawner;
-use embassy_sync::{
-    blocking_mutex::raw::CriticalSectionRawMutex,
-    channel::{Channel, Receiver, Sender},
-};
-use esp_println::println;
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, mutex::Mutex};
 use esp_hal::timer::timg::TimerGroup;
+use esp_println::println;
 
+use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
+use alloc::vec;
+use alloc::vec::Vec;
+
+use strum::EnumDiscriminants;
+
+use async_trait::async_trait;
 
 fn init_heap() {
     const HEAP_SIZE: usize = 32 * 1024;
@@ -34,16 +35,29 @@ fn init_heap() {
     }
 }
 
-static CHANNEL: Signal<CriticalSectionRawMutex, CookidooEvent> = Signal::new();
+static COOKIDOO_INT: Mutex<CriticalSectionRawMutex, Option<CookidooInternal>> = Mutex::new(None);
+static EVENT_CHANNEL: Channel<CriticalSectionRawMutex, CookidooEvent, 16> = Channel::new();
 
-#[derive(Debug)]
+#[async_trait]
+pub trait EventListener {
+    async fn event_fired(&mut self, event: CookidooEvent); // -> impl Future<Output = ()>;
+}
+
+#[derive(Debug, Ord, Eq, PartialEq, PartialOrd, Clone, Copy, EnumDiscriminants)]
+#[strum_discriminants(derive(Ord, PartialOrd))]
+#[strum_discriminants(name(CookidooEventType))]
 pub enum CookidooEvent {
     WeightUpdated(isize),
 }
 
-pub struct Cookidoo {
-    spawner: Spawner,
-    screen: Screen,
+pub struct Cookidoo;
+
+struct CookidooInternal {
+    screen: Arc<Mutex<CriticalSectionRawMutex, Screen>>,
+    listeners: BTreeMap<
+        CookidooEventType,
+        Vec<Arc<Mutex<CriticalSectionRawMutex, dyn EventListener + Send + Sync>>>,
+    >,
     _pm: Arc<PowerManager>,
 }
 
@@ -59,49 +73,96 @@ impl Cookidoo {
         let mut io = Io::new(peripherals.IO_MUX);
         let button = peripherals.GPIO4;
         let power_btn = Input::new(button, Pull::Down);
+        let button = peripherals.GPIO2;
+        let second_btn = Input::new(button, Pull::Down);
+        let button = peripherals.GPIO5;
+        let third_btn = Input::new(button, Pull::Down);
 
         HID::map_button(ButtonId::Center, power_btn).await.unwrap();
+        HID::map_button(ButtonId::TopLeft, second_btn)
+            .await
+            .unwrap();
+        HID::map_button(ButtonId::BottomRight, third_btn)
+            .await
+            .unwrap();
 
-        let pm = Arc::new(PowerManager { test: 0 });
+        let pm = Arc::new(PowerManager { _test: 0 });
         HID::add_interaction(ButtonId::Center, pm.clone()).await;
+        HID::add_interaction(ButtonId::TopLeft, pm.clone()).await;
 
-        //HID::start(&spawner, &mut io).await;
-        
         let sck = Output::new(peripherals.GPIO32, Level::Low);
         let dt = Input::new(peripherals.GPIO35, Pull::Up);
-        Scale::init(sck, dt, &CHANNEL).await;
-        Scale::start(&spawner).await;
+        let scale = Arc::new(Scale::init(sck, dt).await);
+        scale.start(&spawner).await;
+        HID::add_interaction(ButtonId::BottomRight, scale.clone()).await;
 
-        let screen = Screen::new(
+        HID::start(&spawner, &mut io).await;
+
+        let screen = Arc::new(Mutex::new(Screen::new(
             Output::new(peripherals.GPIO22, Level::Low),
             Output::new(peripherals.GPIO23, Level::Low),
             Output::new(peripherals.GPIO21, Level::Low),
             Output::new(peripherals.GPIO18, Level::Low),
             Output::new(peripherals.GPIO19, Level::Low),
-            peripherals.SPI2);
+            peripherals.SPI2,
+        )));
 
-        Cookidoo { spawner, _pm: pm, screen }
+        COOKIDOO_INT.lock().await.replace(CookidooInternal {
+            _pm: pm,
+            screen,
+            listeners: BTreeMap::new(),
+        });
+
+        Cookidoo {}
     }
 
-    pub async fn run(&mut self) -> ! {
+    pub async fn signal(event: CookidooEvent) {
+        EVENT_CHANNEL.send(event).await;
+    }
+
+    pub async fn run(&self) -> ! {
         // Start all tasks
+        let screen = if let Some(cookidoo) = COOKIDOO_INT.lock().await.as_mut() {
+            Some(cookidoo.screen.clone())
+        } else {
+            None
+        };
+
+        if let Some(s) = screen {
+            self.connect(CookidooEventType::WeightUpdated, s).await;
+        }
+
         loop {
-            match CHANNEL.wait().await {
-                // TODO: This should send the event to all listeners for that event
-                CookidooEvent::WeightUpdated(weight) => self.update_weight(weight),
+            let event = EVENT_CHANNEL.receive().await;
+
+            if let Some(cookidoo) = COOKIDOO_INT.lock().await.as_mut() {
+                let listeners = if let Some(l) = cookidoo.listeners.get(&event.clone().into()) {
+                    l
+                } else {
+                    continue;
+                };
+
+                for l in listeners {
+                    l.lock().await.event_fired(event).await;
+                }
             }
         }
     }
 
-    fn update_weight(&mut self, weight: isize) {
-        // Update widget
-        //println!("Current weight: {weight}");
-        self.screen.show_weight(weight);
+    pub async fn connect(
+        &self,
+        event: CookidooEventType,
+        listener: Arc<Mutex<CriticalSectionRawMutex, dyn EventListener + Send + Sync + 'static>>,
+    ) {
+        if let Some(cookidoo) = COOKIDOO_INT.lock().await.as_mut() {
+            let listeners = cookidoo.listeners.entry(event).or_insert(vec![]);
+            listeners.push(listener);
+        }
     }
 }
 
 struct PowerManager {
-    test: usize,
+    _test: usize,
 }
 
 impl Interactable for PowerManager {

@@ -32,12 +32,17 @@ loadcell = { path = "../hx711"}
 embedded-io = "0.6.1"
 critical-section = "1.2.0"
 static_cell = "2.1.1"
+strum = { version = "0.27.1", features = ["derive"], default-features = false }
+strum_macros = { version = "0.27.1", features = [] }
 #alloc = "1.87.0"
 # Embassy crates
 esp-hal-embassy = { version = "0.6.0", features = [ "esp32" ]}
 embassy-executor = "0.7.0"
 embassy-time = "0.4.0"
 embassy-sync = "0.6.2"
+embassy-futures = "0.1.2"
+async-trait = "0.1.88"
+# esp-bootloader-esp-idf = { version = "0.3.0", features = [ "esp32" ]}
 
 
 [profile.dev]

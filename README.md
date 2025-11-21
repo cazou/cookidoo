@@ -47,13 +47,7 @@ There should be a nice connector for the SPI interface:
 
 ## Buttons
 
-Would be nice to have 6 buttons (Up, down, left, right, OK, Cancel) -> 6 GPIOs are needed.
-BTN0 -> 001
-BTN1 -> 010
-BTN2 -> 011
-BTN3 -> 100
-BTN4 -> 101
-BTN5 -> 110
+We use 7 buttons instead 3 left, 3 right and one bottom
 
 A good idea would be to simulate the behavior. Another good solution would be a touchscreen
 

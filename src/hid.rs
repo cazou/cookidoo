@@ -3,31 +3,16 @@ use esp_hal::gpio::{Event, Input, Io, Level};
 use core::cell::RefCell;
 use embassy_executor::Spawner;
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, mutex::Mutex};
-use esp_println::println;
+
+use crate::{cookidoo::{Cookidoo, CookidooEvent}};
 
 extern crate alloc;
-use alloc::sync::Arc;
 
 const BUTTON_COUNT: usize = 7;
-// TODO: Move buttons array in the HID_INSTANCE
 static BUTTONS: Mutex<CriticalSectionRawMutex, RefCell<[Option<PushButton>; BUTTON_COUNT]>> =
     Mutex::new(RefCell::new([None, None, None, None, None, None, None]));
 
-// FIXME: There should be no mappings here, the main event loop should just manage events that have
-// a ButtonId argument. Here, it will only be sent to the event loop.
-static HID_INSTANCE: Mutex<CriticalSectionRawMutex, HID> = Mutex::new(HID {
-    mappings: [
-        (ButtonId::TopLeft, None),
-        (ButtonId::MiddleLeft, None),
-        (ButtonId::BottomLeft, None),
-        (ButtonId::TopRight, None),
-        (ButtonId::MiddleRight, None),
-        (ButtonId::BottomRight, None),
-        (ButtonId::Center, None),
-    ],
-});
-
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd)]
 pub enum ButtonId {
     TopLeft,
     MiddleLeft,
@@ -36,11 +21,6 @@ pub enum ButtonId {
     MiddleRight,
     BottomRight,
     Center,
-}
-
-pub trait Interactable {
-    fn pressed(&self, id: ButtonId);
-    fn released(&self, id: ButtonId);
 }
 
 #[embassy_executor::task]
@@ -81,17 +61,14 @@ async fn hid_button_task7(button: PushButton<'static>) {
 async fn hid_button_task_work(mut button: PushButton<'static>) {
     loop {
         match button.next_event().await {
-            Event::RisingEdge => HID_INSTANCE.lock().await.pressed(button.id),
-            Event::FallingEdge => HID_INSTANCE.lock().await.released(button.id),
+            Event::RisingEdge => Cookidoo::signal(CookidooEvent::ButtonPressed(button.id)).await,
+            Event::FallingEdge => Cookidoo::signal(CookidooEvent::ButtonReleased(button.id)).await,
             _ => continue,
         }
     }
 }
 
-pub struct HID {
-    // Maps button id to a dyn Interactable trait
-    mappings: [(ButtonId, Option<Arc<dyn Interactable + Send + Sync>>); BUTTON_COUNT],
-}
+pub struct HID;
 
 impl HID {
     pub async fn start(spawner: &Spawner, _io: &mut Io) {
@@ -131,32 +108,6 @@ impl HID {
         }
 
         Ok(())
-    }
-
-    pub async fn add_interaction(id: ButtonId, action: Arc<dyn Interactable + Send + Sync>) {
-        let mut hid = HID_INSTANCE.lock().await;
-        for mapping in hid.mappings.iter_mut() {
-            if mapping.0 == id {
-                mapping.1.replace(action.clone());
-                break;
-            }
-        }
-    }
-
-    pub fn pressed(&self, id: ButtonId) {
-        println!("Button {id:?} pressed");
-        match &self.mappings[id as usize].1 {
-            None => println!("No mapping for button {id:?}"),
-            Some(action) => action.pressed(id),
-        }
-    }
-
-    pub fn released(&self, id: ButtonId) {
-        println!("Button {id:?} released");
-        match &self.mappings[id as usize].1 {
-            None => println!("No mapping for button {id:?}"),
-            Some(action) => action.released(id),
-        }
     }
 }
 

@@ -112,6 +112,7 @@ impl EventListener for Screen {
     async fn event_fired(&mut self, event: CookidooEvent) {
         match event {
             CookidooEvent::WeightUpdated(weight) => self.show_weight(weight),
+            _ => ()
         };
     }
 }

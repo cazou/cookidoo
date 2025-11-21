@@ -1,6 +1,6 @@
 extern crate alloc;
 
-use crate::hid::{ButtonId, Interactable, HID};
+use crate::hid::{ButtonId, HID};
 use crate::scale::Scale;
 use crate::screen::Screen;
 
@@ -48,17 +48,20 @@ pub trait EventListener {
 #[strum_discriminants(name(CookidooEventType))]
 pub enum CookidooEvent {
     WeightUpdated(isize),
+    ButtonPressed(ButtonId),
+    ButtonReleased(ButtonId),
+    ButtonLongPressed(ButtonId),
 }
 
 pub struct Cookidoo;
 
 struct CookidooInternal {
     screen: Arc<Mutex<CriticalSectionRawMutex, Screen>>,
+    scale: Arc<Mutex<CriticalSectionRawMutex, Scale>>,
     listeners: BTreeMap<
         CookidooEventType,
         Vec<Arc<Mutex<CriticalSectionRawMutex, dyn EventListener + Send + Sync>>>,
     >,
-    _pm: Arc<PowerManager>,
 }
 
 impl Cookidoo {
@@ -86,15 +89,10 @@ impl Cookidoo {
             .await
             .unwrap();
 
-        let pm = Arc::new(PowerManager { _test: 0 });
-        HID::add_interaction(ButtonId::Center, pm.clone()).await;
-        HID::add_interaction(ButtonId::TopLeft, pm.clone()).await;
-
         let sck = Output::new(peripherals.GPIO32, Level::Low);
         let dt = Input::new(peripherals.GPIO35, Pull::Up);
-        let scale = Arc::new(Scale::init(sck, dt).await);
-        scale.start(&spawner).await;
-        HID::add_interaction(ButtonId::BottomRight, scale.clone()).await;
+        let scale = Arc::new(Mutex::new(Scale::init(sck, dt).await));
+        scale.lock().await.start(&spawner).await;
 
         HID::start(&spawner, &mut io).await;
 
@@ -108,8 +106,8 @@ impl Cookidoo {
         )));
 
         COOKIDOO_INT.lock().await.replace(CookidooInternal {
-            _pm: pm,
             screen,
+            scale,
             listeners: BTreeMap::new(),
         });
 
@@ -122,14 +120,19 @@ impl Cookidoo {
 
     pub async fn run(&self) -> ! {
         // Start all tasks
-        let screen = if let Some(cookidoo) = COOKIDOO_INT.lock().await.as_mut() {
-            Some(cookidoo.screen.clone())
+        let (screen, scale) = if let Some(cookidoo) = COOKIDOO_INT.lock().await.as_mut() {
+            (Some(cookidoo.screen.clone()), Some(cookidoo.scale.clone()))
         } else {
-            None
+            (None, None)
         };
 
         if let Some(s) = screen {
             self.connect(CookidooEventType::WeightUpdated, s).await;
+        }
+
+        if let Some(s) = scale {
+            self.connect(CookidooEventType::ButtonPressed, s.clone()).await;
+            self.connect(CookidooEventType::ButtonReleased, s).await;
         }
 
         loop {
@@ -158,18 +161,5 @@ impl Cookidoo {
             let listeners = cookidoo.listeners.entry(event).or_insert(vec![]);
             listeners.push(listener);
         }
-    }
-}
-
-struct PowerManager {
-    _test: usize,
-}
-
-impl Interactable for PowerManager {
-    fn pressed(&self, _id: ButtonId) {
-        println!("Start powering down timeout...");
-    }
-    fn released(&self, _id: ButtonId) {
-        println!("Stop powering down timer...")
     }
 }

@@ -1,7 +1,5 @@
-use crate::{
-    cookidoo::{Cookidoo, CookidooEvent},
-    hid::Interactable,
-};
+use crate::cookidoo::{Cookidoo, CookidooEvent, EventListener};
+use async_trait::async_trait;
 use embassy_executor::Spawner;
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, mutex::Mutex, signal::Signal};
 use embassy_time::{Duration, Timer};
@@ -10,6 +8,8 @@ use esp_hal::{
     gpio::{Input, Output},
 };
 use loadcell::{hx711, LoadCell};
+
+use alloc::boxed::Box;
 
 static SCALE_INSTANCE: Mutex<CriticalSectionRawMutex, Option<ScaleParams>> = Mutex::new(None);
 static TARE_SIGNAL: Signal<CriticalSectionRawMutex, bool> = Signal::new();
@@ -84,13 +84,14 @@ impl Scale {
     }
 }
 
-impl Interactable for Scale {
-    fn pressed(&self, _id: crate::hid::ButtonId) {
-        embassy_futures::block_on(self.start_tare());
-    }
-
-    fn released(&self, _id: crate::hid::ButtonId) {
-        embassy_futures::block_on(self.cancel_tare());
+#[async_trait]
+impl EventListener for Scale {
+    async fn event_fired(&mut self, event: CookidooEvent) {
+        match event {
+            CookidooEvent::ButtonPressed(_) => self.start_tare().await,
+            CookidooEvent::ButtonReleased(_) => self.cancel_tare().await,
+            _ => ()
+        };
     }
 }
 

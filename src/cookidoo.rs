@@ -10,7 +10,6 @@ use core::mem::MaybeUninit;
 use embassy_executor::Spawner;
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, mutex::Mutex};
 use esp_hal::timer::timg::TimerGroup;
-use esp_println::println;
 
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
@@ -131,7 +130,10 @@ impl Cookidoo {
         }
 
         if let Some(s) = scale {
-            self.connect(CookidooEventType::ButtonPressed, s.clone()).await;
+            self.connect(CookidooEventType::ButtonPressed, s.clone())
+                .await;
+            self.connect(CookidooEventType::ButtonLongPressed, s.clone())
+                .await;
             self.connect(CookidooEventType::ButtonReleased, s).await;
         }
 

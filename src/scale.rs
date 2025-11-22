@@ -7,6 +7,7 @@ use esp_hal::{
     delay::Delay,
     gpio::{Input, Output},
 };
+use esp_println::println;
 use loadcell::{hx711, LoadCell};
 
 use alloc::boxed::Box;
@@ -18,7 +19,6 @@ struct ScaleParams {
     sensor: hx711::HX711<Output<'static>, Input<'static>, Delay>,
     running: bool,
     last_weight: Option<isize>,
-    cancel_tare: bool,
 }
 
 pub struct Scale;
@@ -42,7 +42,6 @@ impl Scale {
             sensor,
             last_weight: None,
             running: false,
-            cancel_tare: false,
         });
 
         Scale
@@ -71,16 +70,7 @@ impl Scale {
         }
     */
     pub async fn start_tare(&self) {
-        if let Some(scale) = SCALE_INSTANCE.lock().await.as_mut() {
-            scale.cancel_tare = false;
-            TARE_SIGNAL.signal(true);
-        }
-    }
-
-    pub async fn cancel_tare(&self) {
-        if let Some(scale) = SCALE_INSTANCE.lock().await.as_mut() {
-            scale.cancel_tare = true;
-        }
+        TARE_SIGNAL.signal(true);
     }
 }
 
@@ -88,9 +78,13 @@ impl Scale {
 impl EventListener for Scale {
     async fn event_fired(&mut self, event: CookidooEvent) {
         match event {
-            CookidooEvent::ButtonPressed(_) => self.start_tare().await,
-            CookidooEvent::ButtonReleased(_) => self.cancel_tare().await,
-            _ => ()
+            CookidooEvent::ButtonPressed(_) => println!("Pressed"),
+            CookidooEvent::ButtonReleased(_) => println!("Released"),
+            CookidooEvent::ButtonLongPressed(_) => {
+                println!("LongPressed");
+                self.start_tare().await;
+            }
+            _ => (),
         };
     }
 }
@@ -124,14 +118,10 @@ async fn poll_weight_updates() {
 async fn tare_task() {
     while is_running().await {
         TARE_SIGNAL.wait().await;
-
-        Timer::after(Duration::from_millis(500)).await; // simulate long press FIXME: This should
-                                                        // be done by HID
+        println!("start tare");
 
         if let Some(scale) = SCALE_INSTANCE.lock().await.as_mut() {
-            if !scale.cancel_tare {
-                scale.sensor.tare(16);
-            }
+            scale.sensor.tare(16);
         }
     }
 }

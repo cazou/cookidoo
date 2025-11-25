@@ -139,6 +139,7 @@ impl Cookidoo {
 
         loop {
             let event = EVENT_CHANNEL.receive().await;
+            let mut found_listeners = vec![];
 
             if let Some(cookidoo) = COOKIDOO_INT.lock().await.as_mut() {
                 let listeners = if let Some(l) = cookidoo.listeners.get(&event.clone().into()) {
@@ -147,9 +148,11 @@ impl Cookidoo {
                     continue;
                 };
 
-                for l in listeners {
-                    l.lock().await.event_fired(event).await;
-                }
+                found_listeners = listeners.iter().map(|l| l.clone()).collect();
+            }
+
+            for l in &found_listeners {
+                l.lock().await.event_fired(event).await;
             }
         }
     }

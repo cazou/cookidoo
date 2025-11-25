@@ -1,3 +1,5 @@
+use core::convert::Infallible;
+
 use embedded_graphics::{
     mono_font::{ascii::FONT_10X20, MonoTextStyle},
     pixelcolor::Rgb565,
@@ -7,13 +9,13 @@ use embedded_graphics::{
 };
 
 use mipidsi::{
-    interface::SpiInterface,
+    interface::{SpiError, SpiInterface},
     models::ILI9341Rgb565,
     options::{Orientation, Rotation},
     Builder, Display,
 };
 
-use embedded_hal_bus::spi::{ExclusiveDevice, NoDelay};
+use embedded_hal_bus::spi::{DeviceError, ExclusiveDevice, NoDelay};
 use esp_hal::{
     delay::Delay,
     gpio::Output,
@@ -104,6 +106,24 @@ impl Screen {
         )
         .draw(&mut self.display)
         .unwrap();
+    }
+}
+
+impl OriginDimensions for Screen {
+    fn size(&self) -> Size {
+        self.display.size()
+    }
+}
+
+impl DrawTarget for Screen {
+    type Color = Rgb565;
+    type Error = SpiError<DeviceError<esp_hal::spi::Error, Infallible>, Infallible>;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Self::Color>>,
+    {
+        self.display.draw_iter(pixels)
     }
 }
 

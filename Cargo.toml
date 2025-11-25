@@ -13,6 +13,7 @@ esp-backtrace = { version = "0.15.0", features = [
     "println",
 ] }
 # Add unstable feature for Uart::ReadyRead trait
+anyhow = { version = "1.0", default-features = false }
 esp-hal = { version = "0.23.1", features = [ "esp32", "unstable" ] }
 esp-println = { version = "0.13.0", features = ["esp32", "log"] }
 log = { version = "0.4.25" }

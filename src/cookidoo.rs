@@ -1,15 +1,24 @@
 extern crate alloc;
 
+use crate::app::simple_scale::SimpleScale;
 use crate::hid::{ButtonId, HID};
 use crate::scale::Scale;
 use crate::screen::Screen;
 
+use embedded_graphics::Drawable;
 use esp_hal::gpio::{Input, Io, Level, Output, Pull};
 
 use core::mem::MaybeUninit;
 use embassy_executor::Spawner;
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, mutex::Mutex};
 use esp_hal::timer::timg::TimerGroup;
+
+use anyhow::Result;
+use embedded_graphics::{
+    pixelcolor::{Rgb565, RgbColor},
+    prelude::{Point, Size},
+    text::Text,
+};
 
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
@@ -57,6 +66,7 @@ pub struct Cookidoo;
 struct CookidooInternal {
     screen: Arc<Mutex<CriticalSectionRawMutex, Screen>>,
     scale: Arc<Mutex<CriticalSectionRawMutex, Scale>>,
+    scale_app: Arc<Mutex<CriticalSectionRawMutex, SimpleScale>>,
     listeners: BTreeMap<
         CookidooEventType,
         Vec<Arc<Mutex<CriticalSectionRawMutex, dyn EventListener + Send + Sync>>>,
@@ -104,10 +114,13 @@ impl Cookidoo {
             peripherals.SPI2,
         )));
 
+        let scale_app = Arc::new(Mutex::new(SimpleScale::new()));
+
         COOKIDOO_INT.lock().await.replace(CookidooInternal {
             screen,
             scale,
             listeners: BTreeMap::new(),
+            scale_app,
         });
 
         Cookidoo {}
@@ -119,13 +132,16 @@ impl Cookidoo {
 
     pub async fn run(&self) -> ! {
         // Start all tasks
-        let (screen, scale) = if let Some(cookidoo) = COOKIDOO_INT.lock().await.as_mut() {
-            (Some(cookidoo.screen.clone()), Some(cookidoo.scale.clone()))
+        let (scale_app, scale) = if let Some(cookidoo) = COOKIDOO_INT.lock().await.as_mut() {
+            (
+                Some(cookidoo.scale_app.clone()),
+                Some(cookidoo.scale.clone()),
+            )
         } else {
             (None, None)
         };
 
-        if let Some(s) = screen {
+        if let Some(s) = scale_app {
             self.connect(CookidooEventType::WeightUpdated, s).await;
         }
 
@@ -166,5 +182,13 @@ impl Cookidoo {
             let listeners = cookidoo.listeners.entry(event).or_insert(vec![]);
             listeners.push(listener);
         }
+    }
+
+    pub async fn draw<T: Drawable<Color = Rgb565, Output = Point>>(widget: T) -> Result<()> {
+        let mut cookidoo = COOKIDOO_INT.lock().await;
+        let mut screen = cookidoo.as_mut().unwrap().screen.lock().await;
+        widget.draw(&mut *screen).unwrap();
+
+        Ok(())
     }
 }

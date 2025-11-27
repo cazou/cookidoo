@@ -5,6 +5,7 @@ use crate::hid::{ButtonId, HID};
 use crate::scale::Scale;
 use crate::screen::Screen;
 
+use embedded_graphics::primitives::{PrimitiveStyle, StyledDrawable};
 use embedded_graphics::Drawable;
 use esp_hal::gpio::{Input, Io, Level, Output, Pull};
 
@@ -114,7 +115,7 @@ impl Cookidoo {
             peripherals.SPI2,
         )));
 
-        let scale_app = Arc::new(Mutex::new(SimpleScale::new()));
+        let scale_app = Arc::new(Mutex::new(SimpleScale::new(&spawner)));
 
         COOKIDOO_INT.lock().await.replace(CookidooInternal {
             screen,
@@ -142,7 +143,11 @@ impl Cookidoo {
         };
 
         if let Some(s) = scale_app {
-            self.connect(CookidooEventType::WeightUpdated, s).await;
+            self.connect(CookidooEventType::WeightUpdated, s.clone())
+                .await;
+            self.connect(CookidooEventType::ButtonPressed, s.clone())
+                .await;
+            self.connect(CookidooEventType::ButtonReleased, s).await;
         }
 
         if let Some(s) = scale {
@@ -188,6 +193,19 @@ impl Cookidoo {
         let mut cookidoo = COOKIDOO_INT.lock().await;
         let mut screen = cookidoo.as_mut().unwrap().screen.lock().await;
         widget.draw(&mut *screen).unwrap();
+
+        Ok(())
+    }
+
+    pub async fn draw_styled<
+        T: StyledDrawable<PrimitiveStyle<Rgb565>, Color = Rgb565, Output = ()>,
+    >(
+        widget: T,
+        style: &PrimitiveStyle<Rgb565>,
+    ) -> Result<()> {
+        let mut cookidoo = COOKIDOO_INT.lock().await;
+        let mut screen = cookidoo.as_mut().unwrap().screen.lock().await;
+        widget.draw_styled(style, &mut *screen).unwrap();
 
         Ok(())
     }

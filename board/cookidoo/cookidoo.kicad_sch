@@ -5362,10 +5362,6 @@
 		(uuid "1ab94649-6c08-4111-8969-b4175c8fcc52")
 	)
 	(no_connect
-		(at 264.16 134.62)
-		(uuid "1b306d18-0bba-45ca-ac93-91c1df2dc707")
-	)
-	(no_connect
 		(at 233.68 96.52)
 		(uuid "1eb893d8-d8d2-49d0-9a56-1a92e76a0df7")
 	)
@@ -6545,9 +6541,9 @@
 			)
 		)
 	)
-	(global_label "DEVICE_VCC"
+	(global_label "LCD_BL"
 		(shape input)
-		(at 27.94 191.77 0)
+		(at 27.94 173.99 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -6557,7 +6553,7 @@
 		)
 		(uuid "502da070-3a3f-4e56-ab16-71949f4a1464")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 42.0528 191.77 0)
+			(at 37.759 173.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7056,6 +7052,28 @@
 			)
 		)
 	)
+	(global_label "LCD_BL"
+		(shape input)
+		(at 264.16 134.62 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "c7e7513c-867a-47cb-8964-802e90147484")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 273.979 134.62 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+				(hide yes)
+			)
+		)
+	)
 	(global_label "LCD_CS"
 		(shape input)
 		(at 264.16 127 0)
@@ -7253,6 +7271,28 @@
 					(size 1.27 1.27)
 				)
 				(justify right)
+				(hide yes)
+			)
+		)
+	)
+	(global_label "DEVICE_VCC"
+		(shape input)
+		(at 27.94 191.77 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "f1135678-fe6c-4edf-9c07-3c55e6b750f7")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 42.0528 191.77 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
 				(hide yes)
 			)
 		)
@@ -10955,73 +10995,6 @@
 			(project ""
 				(path "/9c93e157-a380-43e7-b8b1-2a363c25facc"
 					(reference "#PWR026")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:VCC")
-		(at 27.94 173.99 270)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "913b8151-74c4-4913-818e-9dd46b142752")
-		(property "Reference" "#PWR023"
-			(at 24.13 173.99 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "VCC"
-			(at 31.75 173.9899 90)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" ""
-			(at 27.94 173.99 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 27.94 173.99 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"VCC\""
-			(at 27.94 173.99 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "451c0d44-9503-46ad-8065-7596a371ae4f")
-		)
-		(instances
-			(project ""
-				(path "/9c93e157-a380-43e7-b8b1-2a363c25facc"
-					(reference "#PWR023")
 					(unit 1)
 				)
 			)
